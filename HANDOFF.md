@@ -843,3 +843,20 @@ payload: `payment_surcharge: true`).
 - `shipping` step + `shipping-details`: show the delivery method, never the fee.
 - `lib/data/orders.ts`: `*shipping_methods` in order fields.
 - Test: `lib/util/payment-surcharge.test.ts`.
+
+## 2026-12-27 — BTCPay invoice block (Crypto / Cash App)
+Backend contract: `GET|POST /store/orders/:id/btcpay-invoice` → `{ enabled, state, invoice }`
+(see backend HANDOFF "BTCPay auto-confirmation").
+- `lib/data/orders.ts`: `openBtcpayInvoice` (POST, get-or-create) / `getBtcpayInvoice` (GET poll);
+  `null` on failure; a `paid` invoice revalidates the orders cache tag.
+- `lib/util/btcpay.ts` (+ test): types, `isLive`, `isPartial`/`amountToSend`, `formatCountdown`,
+  `cashAppBuyAmount` (+2% spread, rounded up).
+- `modules/order/components/btcpay-invoice`: exact BTC amount (copy) + USD, address (copy),
+  "Open in wallet app" (BIP21, mobile, crypto only), QR (desktop, `qrcode.react`), 60-min
+  countdown, Cash App steps ("switch USD → BTC"), status line (waiting / detected / paid /
+  expired + "Get new payment details" / paid late / invalid), polling every 10s while live
+  (paused on hidden tab), `router.refresh()` on paid.
+- `payment-instructions`: Crypto / Cash App render the BTCPay block with the old static
+  instructions as `fallback` (BTCPay off, order-edit top-up, backend error). `CopyButton`
+  moved to `payment-instructions/copy-button.tsx` (no circular import).
+- New dependency: `qrcode.react@4.2.0`.

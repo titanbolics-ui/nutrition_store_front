@@ -3,8 +3,9 @@
 import { HttpTypes } from "@medusajs/types"
 import { isCryptoManual, isPaypalManual, isCashApp } from "@lib/constants"
 import { convertToLocale } from "@lib/util/money"
-import { Bitcoin, Copy, Check } from "lucide-react"
-import { useState } from "react"
+import { Bitcoin } from "lucide-react"
+import BtcpayInvoice from "@modules/order/components/btcpay-invoice"
+import { CopyButton } from "./copy-button"
 
 type PaymentInstructionsProps = {
   order: HttpTypes.StoreOrder
@@ -13,31 +14,6 @@ type PaymentInstructionsProps = {
 function getPayableAmount(order: HttpTypes.StoreOrder): number {
   const pendingDiff = Number((order as any).summary?.pending_difference ?? 0)
   return pendingDiff > 0 ? pendingDiff : Number(order.total)
-}
-
-// Copy button component
-const CopyButton = ({ text }: { text: string }) => {
-  const [copied, setCopied] = useState(false)
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  return (
-    <button
-      onClick={handleCopy}
-      className="ml-2 p-1.5 bg-gray-700 hover:bg-gray-600 rounded transition-colors"
-      title="Copy to clipboard"
-    >
-      {copied ? (
-        <Check className="w-4 h-4 text-green-400" />
-      ) : (
-        <Copy className="w-4 h-4 text-gray-400" />
-      )}
-    </button>
-  )
 }
 
 // Bitcoin/Crypto Payment Instructions
@@ -266,8 +242,15 @@ const PaymentInstructions = ({ order }: PaymentInstructionsProps) => {
     order.payment_collections?.[0]?.payment_sessions?.[0]?.provider_id ||
     ""
 
+  // BTCPay invoice first; the static address stays as the fallback
   if (isCryptoManual(providerId)) {
-    return <CryptoPaymentInstructions order={order} />
+    return (
+      <BtcpayInvoice
+        order={order}
+        variant="crypto"
+        fallback={<CryptoPaymentInstructions order={order} />}
+      />
+    )
   }
 
   if (isPaypalManual(providerId)) {
@@ -275,7 +258,13 @@ const PaymentInstructions = ({ order }: PaymentInstructionsProps) => {
   }
 
   if (isCashApp(providerId)) {
-    return <CashAppPaymentInstructions order={order} />
+    return (
+      <BtcpayInvoice
+        order={order}
+        variant="cash-app"
+        fallback={<CashAppPaymentInstructions order={order} />}
+      />
+    )
   }
 
   return null

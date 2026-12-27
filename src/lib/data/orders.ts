@@ -2,8 +2,10 @@
 
 import { sdk } from "@lib/config"
 import medusaError from "@lib/util/medusa-error"
-import { getAuthHeaders, getCacheOptions } from "./cookies"
+import { getAuthHeaders, getCacheOptions, getCacheTag } from "./cookies"
 import { HttpTypes } from "@medusajs/types"
+import { revalidateTag } from "next/cache"
+import type { BtcpayInvoiceResponse } from "@lib/util/btcpay"
 
 export const retrieveOrder = async (id: string) => {
   const headers = {
@@ -110,3 +112,33 @@ export const declineTransferRequest = async (id: string, token: string) => {
     .then(({ order }) => ({ success: true, error: null, order }))
     .catch((err) => ({ success: false, error: err.message, order: null }))
 }
+
+// BTCPay invoice for a crypto / Cash App order (backend
+// /store/orders/:id/btcpay-invoice). null on any failure — the order page then
+// falls back to the static payment instructions.
+async function btcpayInvoice(
+  orderId: string,
+  method: "GET" | "POST"
+): Promise<BtcpayInvoiceResponse | null> {
+  const res = await sdk.client
+    .fetch<BtcpayInvoiceResponse>(`/store/orders/${orderId}/btcpay-invoice`, {
+      method,
+      cache: "no-store",
+    })
+    .catch(() => null)
+
+  // a settled invoice was just captured — drop the cached order so the page
+  // refresh shows it as paid
+  if (res && res.enabled && res.invoice?.status === "paid") {
+    revalidateTag(await getCacheTag("orders"))
+  }
+  return res
+}
+
+/** Open (or reuse) the order's invoice for the amount due. */
+export const openBtcpayInvoice = async (orderId: string) =>
+  btcpayInvoice(orderId, "POST")
+
+/** Poll the invoice status; the backend also captures a settled invoice here. */
+export const getBtcpayInvoice = async (orderId: string) =>
+  btcpayInvoice(orderId, "GET")
